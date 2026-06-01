@@ -1,0 +1,3 @@
+[submodule "repo/pydisort"]
+	path = repo/pydisort
+	url = https://github.com/zoeyzyhu/pydisort.git
