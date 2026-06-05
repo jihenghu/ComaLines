@@ -4,4 +4,4 @@ torch>=2.7.0,<=2.7.1
 
 # PyDISORT is cloned for this project under repo/pydisort.
 # Install after torch is available:
-#   pip install -e repo/pydisort --no-deps
+# pip install -e repo/pydisort --no-deps

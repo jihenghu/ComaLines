@@ -3,13 +3,15 @@
 from .comae import Comae
 from .constants import IDEN, IELE, ILEV0, ITEL, ITEMP, IVEL, constants
 from .helpers import B12, B21, B_nu, K0, Tau, Tex, nu0
+from .frequency_grid import FrequencyGrid, FrequencyGridSpec
 from .io import make_coma
 from .line_profiles import GaussianLineProfile, LineProfile, RectangleLineProfile, VoigtLineProfile
 from .lines import H2O_ORTHO_557_GHZ, LineTransition
-from .optics import LineOptics, LineOpticsResult
+from .optics import LineGridOptics, LineGridOpticsResult, LineOptics, LineOpticsResult
 from .solvers import (
     DISORTSolver,
     EscapeProbabilitySolver,
+    FrequencyGridSolver,
     MCNonLTESolver,
     NLTESolution,
     RadiativeTransferResult,
@@ -40,6 +42,9 @@ __all__ = [
     "CollisionRates",
     "DISORTSolver",
     "EscapeProbabilitySolver",
+    "FrequencyGrid",
+    "FrequencyGridSolver",
+    "FrequencyGridSpec",
     "GaussianLineProfile",
     "H2O_ORTHO_557_GHZ",
     "IDEN",
@@ -50,6 +55,8 @@ __all__ = [
     "IVEL",
     "K0",
     "LineTransition",
+    "LineGridOptics",
+    "LineGridOpticsResult",
     "LineProfile",
     "LineOptics",
     "LineOpticsResult",

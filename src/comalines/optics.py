@@ -9,6 +9,7 @@ import numpy as np
 
 from .comae import Comae
 from .constants import ITEMP, IVEL, constants
+from .frequency_grid import FrequencyGrid, FrequencyGridSpec, build_frequency_grid, normalized_profile_weights
 from .lines import LineTransition
 
 
@@ -27,11 +28,32 @@ class LineOpticsResult:
 
     coma: Comae
     line: LineTransition
-    frequency_hz: float | np.ndarray
-    phi: float | np.ndarray
-    alpha: float | np.ndarray
-    tau: float | np.ndarray
-    source_function: float | np.ndarray
+    frequency_hz: float
+    phi: np.ndarray
+    alpha: np.ndarray
+    tau: np.ndarray
+    source_function: np.ndarray
+    Tex: np.ndarray
+    lower_level: int
+    upper_level: int
+    metadata: dict[str, Any] = field(default_factory=dict)
+
+
+@dataclass(frozen=True)
+class LineGridOpticsResult:
+    """Cached binned optical quantities for one line in one coma state."""
+
+    coma: Comae
+    line: LineTransition
+    grid: FrequencyGrid
+    frequency_hz: np.ndarray
+    frequency_edges_hz: np.ndarray
+    bin_width_hz: np.ndarray
+    profile_weight: np.ndarray
+    phi: np.ndarray
+    alpha: np.ndarray
+    tau: np.ndarray
+    source_function: np.ndarray
     Tex: np.ndarray
     lower_level: int
     upper_level: int
@@ -46,7 +68,7 @@ class LineOptics:
     line: LineTransition
     lower_level: int = 0
     upper_level: int = 1
-    frequency_hz: float | np.ndarray | list[float] | None = None
+    frequency_hz: float | None = None
 
     def __post_init__(self) -> None:
         if not 0 <= self.lower_level < self.coma.nlevel:
@@ -57,9 +79,11 @@ class LineOptics:
             raise ValueError("lower_level and upper_level must be different")
         if self.frequency_hz is not None:
             frequency = _as_float64("frequency_hz", self.frequency_hz)
+            if frequency.ndim != 0:
+                raise ValueError("LineOptics evaluates one scalar frequency only")
             if np.any(frequency <= 0.0):
                 raise ValueError("frequency_hz must be positive")
-            self.frequency_hz = np.ascontiguousarray(frequency)
+            self.frequency_hz = float(frequency)
 
     def evaluate(self) -> LineOpticsResult:
         """Compute phi, opacity, optical depth, source function, and Tex."""
@@ -83,8 +107,8 @@ class LineOptics:
             metadata={"tau_origin": "outmost_layer"},
         )
 
-    def phi(self) -> float | np.ndarray:
-        """Return normalized line-profile values for each coma layer."""
+    def phi(self) -> np.ndarray:
+        """Return nominal-frequency line-profile values for each coma layer."""
 
         return self.line.line_profile.phi(
             velocity=self.coma.props[IVEL],
@@ -94,7 +118,7 @@ class LineOptics:
             frequency_hz=self._frequency_hz(),
         )
 
-    def alpha(self, *, phi: float | np.ndarray | None = None) -> float | np.ndarray:
+    def alpha(self, *, phi: float | np.ndarray | None = None) -> np.ndarray:
         """Return monochromatic opacity for the configured line and coma."""
 
         profile = self.phi() if phi is None else phi
@@ -104,7 +128,7 @@ class LineOptics:
             phi=profile,
         )
 
-    def source_function(self, *, phi: float | np.ndarray | None = None) -> float | np.ndarray:
+    def source_function(self, *, phi: float | np.ndarray | None = None) -> np.ndarray:
         """Return source function for the configured line and coma."""
 
         n_upper = self._n_upper()
@@ -138,7 +162,7 @@ class LineOptics:
             raise ValueError("excitation temperature is singular for the given populations")
         return constants.h * self.line.frequency_hz / (constants.k * denominator)
 
-    def tau(self, *, alpha: float | np.ndarray | None = None) -> float | np.ndarray:
+    def tau(self, *, alpha: float | np.ndarray | None = None) -> np.ndarray:
         """Return cumulative optical depth with tau=0 at the outmost layer."""
 
         opacity = np.asarray(self.alpha() if alpha is None else alpha, dtype=np.float64)
@@ -217,13 +241,12 @@ class LineOptics:
 
         return self.coma.density[:, self.upper_level]
 
-    def _frequency_hz(self) -> float | np.ndarray:
-        """Return the spectral sampling used for this optics calculation."""
+    def _frequency_hz(self) -> float:
+        """Return the scalar frequency used for this optics calculation."""
 
         if self.frequency_hz is not None:
             return self.frequency_hz
-        profile_frequency = getattr(self.line.line_profile, "frequency_hz", None)
-        return self.line.frequency_hz if profile_frequency is None else profile_frequency
+        return float(self.line.frequency_hz)
 
     def _broadcast_density_to_profile(self, density: np.ndarray, profile: np.ndarray) -> np.ndarray:
         """Broadcast layer density over any trailing spectral axes."""
@@ -234,3 +257,60 @@ class LineOptics:
             shape = (self.coma.ncell,) + (1,) * (profile.ndim - 1)
             return density.reshape(shape)
         return density
+
+
+@dataclass(slots=True)
+class LineGridOptics:
+    """Evaluate line optical quantities on a normalized frequency-bin grid."""
+
+    coma: Comae
+    line: LineTransition
+    grid_spec: FrequencyGridSpec | None = None
+    lower_level: int = 0
+    upper_level: int = 1
+
+    def evaluate(self) -> LineGridOpticsResult:
+        """Compute binned phi, opacity, optical depth, source function, and Tex."""
+
+        base = LineOptics(
+            coma=self.coma,
+            line=self.line,
+            lower_level=self.lower_level,
+            upper_level=self.upper_level,
+        )
+        grid = build_frequency_grid(coma=self.coma, line=self.line, spec=self.grid_spec)
+        profile_weight, phi = normalized_profile_weights(
+            coma=self.coma,
+            line=self.line,
+            grid=grid,
+        )
+        alpha = base.alpha(phi=phi)
+        tau = base.tau(alpha=alpha)
+        source_function = base.source_function()
+        tex = base.Tex()
+
+        nfreq = grid.frequency_hz.size
+        if alpha.shape != (self.coma.ncell, nfreq) or tau.shape != (self.coma.ncell, nfreq):
+            raise ValueError("binned optical quantities must have shape (ncell, nfreq)")
+
+        return LineGridOpticsResult(
+            coma=self.coma,
+            line=self.line,
+            grid=grid,
+            frequency_hz=grid.frequency_hz,
+            frequency_edges_hz=grid.frequency_edges_hz,
+            bin_width_hz=grid.bin_width_hz,
+            profile_weight=profile_weight,
+            phi=phi,
+            alpha=alpha,
+            tau=tau,
+            source_function=source_function,
+            Tex=tex,
+            lower_level=self.lower_level,
+            upper_level=self.upper_level,
+            metadata={
+                "tau_origin": "outmost_layer",
+                "profile_normalization": "sum_k profile_weight[i,k] = 1",
+                **grid.metadata,
+            },
+        )

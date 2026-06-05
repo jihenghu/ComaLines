@@ -3,7 +3,15 @@ from dataclasses import replace
 
 import numpy as np
 
-from comalines import GaussianLineProfile, H2O_ORTHO_557_GHZ, ITEMP, IVEL, LineOptics
+from comalines import (
+    FrequencyGridSpec,
+    GaussianLineProfile,
+    H2O_ORTHO_557_GHZ,
+    ITEMP,
+    IVEL,
+    LineGridOptics,
+    LineOptics,
+)
 from comalines.comae import Comae
 from comalines.constants import constants
 
@@ -70,7 +78,7 @@ class LineOpticsTest(unittest.TestCase):
         self.assertEqual(result.source_function.shape, (coma.ncell,))
         self.assertEqual(result.Tex.shape, (coma.ncell,))
 
-    def test_line_optics_supports_constructor_frequency_grid(self):
+    def test_line_optics_rejects_constructor_frequency_grid(self):
         coma = _coma()
         frequency = np.linspace(
             H2O_ORTHO_557_GHZ.frequency_hz - 1.0e6,
@@ -78,16 +86,10 @@ class LineOpticsTest(unittest.TestCase):
             9,
         )
 
-        result = LineOptics(coma=coma, line=H2O_ORTHO_557_GHZ, frequency_hz=frequency).evaluate()
+        with self.assertRaises(ValueError):
+            LineOptics(coma=coma, line=H2O_ORTHO_557_GHZ, frequency_hz=frequency)
 
-        np.testing.assert_allclose(result.frequency_hz, frequency)
-        self.assertEqual(result.phi.shape, (coma.ncell, frequency.size))
-        self.assertEqual(result.alpha.shape, (coma.ncell, frequency.size))
-        self.assertEqual(result.tau.shape, (coma.ncell, frequency.size))
-        self.assertEqual(result.source_function.shape, (coma.ncell, frequency.size))
-        self.assertTrue(np.all(np.isfinite(result.source_function)))
-
-    def test_line_optics_supports_stored_profile_frequency_grid(self):
+    def test_line_optics_ignores_stored_profile_frequency_grid(self):
         coma = _coma()
         frequency = np.linspace(
             H2O_ORTHO_557_GHZ.frequency_hz - 1.0e6,
@@ -98,11 +100,11 @@ class LineOpticsTest(unittest.TestCase):
 
         result = LineOptics(coma=coma, line=line).evaluate()
 
-        np.testing.assert_allclose(result.frequency_hz, frequency)
-        self.assertEqual(result.phi.shape, (coma.ncell, frequency.size))
-        self.assertEqual(result.alpha.shape, (coma.ncell, frequency.size))
-        self.assertEqual(result.tau.shape, (coma.ncell, frequency.size))
-        self.assertEqual(result.source_function.shape, (coma.ncell, frequency.size))
+        self.assertEqual(result.frequency_hz, H2O_ORTHO_557_GHZ.frequency_hz)
+        self.assertEqual(result.phi.shape, (coma.ncell,))
+        self.assertEqual(result.alpha.shape, (coma.ncell,))
+        self.assertEqual(result.tau.shape, (coma.ncell,))
+        self.assertEqual(result.source_function.shape, (coma.ncell,))
 
     def test_phi_uses_transition_molecular_mass(self):
         coma = _coma()
@@ -141,6 +143,26 @@ class LineOpticsTest(unittest.TestCase):
 
         with self.assertRaises(ValueError):
             LineOptics(coma=coma, line=H2O_ORTHO_557_GHZ).Tex()
+
+    def test_line_grid_optics_normalizes_profile_bins(self):
+        coma = _coma()
+        spec = FrequencyGridSpec(sigma_span=4.0, samples_per_sigma=2.0)
+
+        result = LineGridOptics(coma=coma, line=H2O_ORTHO_557_GHZ, grid_spec=spec).evaluate()
+
+        nfreq = result.frequency_hz.size
+        self.assertGreater(nfreq, 1)
+        self.assertEqual(result.profile_weight.shape, (coma.ncell, nfreq))
+        self.assertEqual(result.phi.shape, (coma.ncell, nfreq))
+        self.assertEqual(result.alpha.shape, (coma.ncell, nfreq))
+        self.assertEqual(result.tau.shape, (coma.ncell, nfreq))
+        self.assertEqual(result.source_function.shape, (coma.ncell,))
+        self.assertEqual(result.Tex.shape, (coma.ncell,))
+        np.testing.assert_allclose(np.sum(result.profile_weight, axis=1), np.ones(coma.ncell))
+        np.testing.assert_allclose(
+            np.sum(result.phi * result.bin_width_hz[np.newaxis, :], axis=1),
+            np.ones(coma.ncell),
+        )
 
 
 if __name__ == "__main__":

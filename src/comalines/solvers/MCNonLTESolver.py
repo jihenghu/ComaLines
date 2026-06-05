@@ -343,3 +343,46 @@ class MCNonLTESolver:
             return direct
         nested = _nested_collision_rate(rates, containers, aliases[compact_name])
         return 0.0 if nested is None else nested
+
+    def inverse_j_nu(
+        self,
+        *,
+        coma: Comae,
+        line: Any,
+        rates: Any = None,
+        geometry: Any = None,
+    ) -> np.ndarray:
+        """Invert the two-level equilibrium equation for ``J_nu``.
+
+        The returned field is the per-layer mean intensity implied by the
+        statistical-equilibrium balance
+
+        ``n_l (C_lu + B_lu J + G_lu) = n_u (A_ul + C_ul + B_ul J + G_ul)``.
+        """
+
+        del geometry
+        active_rates = rates if rates is not None else self.rates
+        rate_arrays = self._prepare_rates(active_rates, line, coma.ncell)
+        lower = self.lower_level
+        upper = self.upper_level
+
+        n_l = np.asarray(coma.density[:, lower], dtype=np.float64)
+        n_u = np.asarray(coma.density[:, upper], dtype=np.float64)
+        if n_l.shape != (coma.ncell,) or n_u.shape != (coma.ncell,):
+            raise ValueError("coma densities must have shape (ncell,)")
+        if np.any(n_l < 0.0) or np.any(n_u < 0.0):
+            raise ValueError("level densities must be nonnegative")
+
+        numerator = (
+            n_u * (rate_arrays["A21"] + rate_arrays["Cm21"] + rate_arrays["Ce21"] + rate_arrays["G21"])
+            - n_l * (rate_arrays["Cm12"] + rate_arrays["Ce12"] + rate_arrays["G12"])
+        )
+        denominator = n_l * rate_arrays["B12"] - n_u * rate_arrays["B21"]
+        if np.any(~np.isfinite(numerator)) or np.any(~np.isfinite(denominator)):
+            raise ValueError("inverse J_nu calculation produced non-finite intermediate values")
+
+        j_nu = np.empty(coma.ncell, dtype=np.float64)
+        regular = np.abs(denominator) > np.finfo(np.float64).tiny
+        j_nu[regular] = numerator[regular] / denominator[regular]
+        j_nu[~regular] = np.nan
+        return j_nu
