@@ -28,7 +28,7 @@ class DISORTSolver:
     surface_albedo: float = 0.0
     use_planck_source: bool = True
     top_temperature: float = 0.0
-    top_emissivity: float = 1.0
+    top_emissivity: float = 0.0
     allow_negative_opacity: bool = False
     allow_fallback: bool = True
     mean_intensity_floor: float | np.ndarray = 0.0
@@ -143,8 +143,8 @@ class DISORTSolver:
         outer_to_inner = np.argsort(coma.xcell)[::-1]
         inner_to_original = np.empty_like(outer_to_inner)
         inner_to_original[outer_to_inner] = np.arange(coma.ncell)
-        cell_width = np.abs(np.diff(coma.xbound))
-        optical_depth = (alpha * cell_width)[outer_to_inner][np.newaxis, :]
+        # cell_width = np.abs(np.diff(coma.xbound))
+        optical_depth = tau[outer_to_inner][np.newaxis, :]
 
         wave_lower, wave_upper, spectral_bin_width_hz = self._frequency_to_wavenumber_bounds(frequency)
         mu, _ = self.gaussian_quadrature_streams(nstreams=self.n_streams)
@@ -191,6 +191,7 @@ class DISORTSolver:
         layer_mean = layer_mean / spectral_bin_width_hz
         layer_mean = layer_mean[:, inner_to_original]
         mean_intensity = layer_mean[0]
+        # mean_intensity = mean_intensity/100.0 * constants.c  # convert from W m^-2 cm sr^-1 to W m^-2 Hz^-1 sr^-1
 
         return np.asarray(mean_intensity, dtype=np.float64), {
             "scheme": "disort",
@@ -249,7 +250,7 @@ class DISORTSolver:
         inner_to_original = np.empty_like(outer_to_inner)
         inner_to_original[outer_to_inner] = np.arange(coma.ncell)
         cell_width = np.abs(np.diff(coma.xbound))
-        optical_depth = (opacity * cell_width)[outer_to_inner][np.newaxis, :]
+        optical_depth = tau_array[outer_to_inner][np.newaxis, :]
         user_tau = self._user_tau_from_optics_tau(tau_array[outer_to_inner])
 
         wave_lower, wave_upper, spectral_bin_width_hz = self._frequency_to_wavenumber_bounds(
@@ -460,7 +461,7 @@ class DISORTSolver:
 
         properties = np.zeros((1, 1, tau.size, 2 + int(nmom)), dtype=np.float64)
         properties[0, 0, :, 0] = tau
-        properties[0, 0, :, 1] = self.single_scattering_albedo
+        properties[0, 0, :, 1] = 0.
         if nmom > 0:
             moments = self._tensor_to_numpy(pydisort.scattering_moments(int(nmom), "isotropic"))
             properties[0, 0, :, 2:] = moments.reshape(1, int(nmom))

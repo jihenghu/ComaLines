@@ -8,8 +8,8 @@ import numpy as np
 def velocity_tanh(
     r: float | np.ndarray | list[float],
     *,
-    v0: float = 800.0,
-    c: float = 1.0e5,
+    v0: float = 750.0,
+    c: float = 1.5e5,
 ) -> float | np.ndarray:
     """Return a smooth radial outflow profile using a hyperbolic tangent law."""
 

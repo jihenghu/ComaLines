@@ -12,6 +12,7 @@ def temperature_inverse_distance(
     b: float = 0.0,
     t0: float = 150.0,
     r0: float = 2.0e3,
+    temperature: float | np.ndarray | list[float] | None = None,
 ) -> float | np.ndarray:
     """Return an inverse-distance temperature law."""
 
@@ -30,5 +31,9 @@ def temperature_inverse_distance(
     if np.any(radius <= 0.0):
         raise ValueError("r must be positive")
 
-    values = t0 * (a * r0 / radius + b)
+    if temperature is not None:
+        # if scalar, return [temerature]*ncell, else check shape and return as is.
+        values = np.asarray(temperature, dtype=np.float64) * np.ones_like(radius)
+    else:
+        values = t0 * (a * r0 / radius + b)
     return float(values[0]) if np.isscalar(r) else values

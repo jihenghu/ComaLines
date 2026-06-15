@@ -4,7 +4,7 @@ from .comae import Comae
 from .constants import IDEN, IELE, ILEV0, ITEL, ITEMP, IVEL, constants
 from .helpers import B12, B21, B_nu, K0, Tau, Tex, nu0
 from .frequency_grid import FrequencyGrid, FrequencyGridSpec
-from .io import make_coma
+from .io import make_coma, make_come1
 from .line_profiles import GaussianLineProfile, LineProfile, RectangleLineProfile, VoigtLineProfile
 from .lines import H2O_ORTHO_557_GHZ, LineTransition
 from .optics import LineGridOptics, LineGridOpticsResult, LineOptics, LineOpticsResult
@@ -12,7 +12,13 @@ from .solvers import (
     DISORTSolver,
     EscapeProbabilitySolver,
     FrequencyGridSolver,
+    Lee2StageMCSolution,
+    Lee2StageMCSolver,
     MCNonLTESolver,
+    MonochromaticDisortSolver,
+    NLayerEscapeProbabilitySolver,
+    NLMCRTDiluteSolver,
+    NLMCRTSolver,
     NLTESolution,
     RadiativeTransferResult,
     RTSolver,
@@ -60,7 +66,13 @@ __all__ = [
     "LineProfile",
     "LineOptics",
     "LineOpticsResult",
+    "Lee2StageMCSolution",
+    "Lee2StageMCSolver",
     "MCNonLTESolver",
+    "MonochromaticDisortSolver",
+    "NLayerEscapeProbabilitySolver",
+    "NLMCRTDiluteSolver",
+    "NLMCRTSolver",
     "NLTESolution",
     "RTSolver",
     "RadiativeTransferResult",
@@ -80,6 +92,7 @@ __all__ = [
     "molecule_collision_rates_for",
     "molecule_thermal_velocity",
     "make_coma",
+    "make_come1",
     "nu0",
     "solar_pumping_rates",
     "solar_pumping_rates_for",

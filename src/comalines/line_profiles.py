@@ -95,6 +95,7 @@ class GaussianLineProfile(LineProfile):
         # Doppler-shift the line center and set the thermal Gaussian width.
         center = line_frequency_hz * (1.0 - flow_velocity / constants.c)
         sigma = line_frequency_hz / constants.c * np.sqrt(constants.k * kinetic_temperature / molecular_mass)
+
         if np.any(sigma <= 0.0):
             raise ValueError("thermal line width must be positive")
 
@@ -113,8 +114,70 @@ class GaussianLineProfile(LineProfile):
             raise ValueError(
                 "velocity, temperature, and frequency_hz must be broadcastable"
             ) from exc
-
+        # print("GaussianLineProfile.sigma_velocity =", sigma[0]/line_frequency_hz * constants.c)
         return _maybe_scalar(np.asarray(value, dtype=np.float64), (velocity, temperature, frequency_input))
+
+
+@dataclass(frozen=True)
+class LeeLineProfile(LineProfile):
+    """Thermal Gaussian line profile with a first-order Doppler shift.
+
+    Positive velocity shifts the line center to lower observed frequency with
+    ``nu_center = nu0 * (1 - velocity / c)``. ``frequency_hz`` is the evaluation
+    grid and may be scalar or one-dimensional. If omitted, the profile is
+    evaluated at ``nu0``.
+    """
+
+    frequency_hz: float | np.ndarray | list[float] | None = None
+    molecular_mass: float = constants.m_h2o
+
+    def __post_init__(self) -> None:
+        """Validate stored spectral sampling and molecular mass."""
+
+        if self.frequency_hz is not None:
+            frequency = _as_float64("frequency_hz", self.frequency_hz)
+            if np.any(frequency <= 0.0):
+                raise ValueError("frequency_hz must be positive")
+            object.__setattr__(self, "frequency_hz", np.ascontiguousarray(frequency))
+        if not np.isfinite(self.molecular_mass) or self.molecular_mass <= 0.0:
+            raise ValueError("molecular_mass must be finite and positive")
+
+    def phi(
+        self,
+        velocity: float | np.ndarray | list[float],
+        temperature: float | np.ndarray | list[float],
+        line_frequency_hz: float,
+        molecular_mass: float,
+        frequency_hz: float | np.ndarray | list[float] | None = None,
+    ) -> float | np.ndarray:
+        """Return Gaussian profile values including Doppler shift and thermal width."""
+
+        if not np.isfinite(line_frequency_hz) or line_frequency_hz <= 0.0:
+            raise ValueError("line_frequency_hz must be finite and positive")
+        if not np.isfinite(molecular_mass) or molecular_mass <= 0.0:
+            raise ValueError("molecular_mass must be finite and positive")
+
+        flow_velocity = _as_float64("velocity", velocity)
+        kinetic_temperature = _as_float64("temperature", temperature)
+        if np.any(kinetic_temperature <= 0.0):
+            raise ValueError("temperature must be positive")
+
+        frequency_input = frequency_hz
+        if frequency_input is None:
+            frequency_input = line_frequency_hz if self.frequency_hz is None else self.frequency_hz
+        frequency = np.asarray(frequency_input, dtype=np.float64)
+        if np.any(frequency <= 0.0):
+            raise ValueError("frequency_hz must be positive")
+
+        # Doppler-shift the line center and set the thermal Gaussian width.
+        nu_kl = line_frequency_hz * (1.0 - flow_velocity / constants.c)
+        
+        u_th = np.sqrt(np.pi * constants.k * kinetic_temperature / molecular_mass)
+        exp_factor = np.exp(- (constants.c * (frequency - nu_kl) / (u_th * nu_kl))**2)
+        phi_kl = constants.c / (u_th * nu_kl) * exp_factor
+
+
+        return _maybe_scalar(np.asarray(phi_kl, dtype=np.float64), (velocity, temperature, frequency_input))
 
 
 @dataclass(frozen=True)

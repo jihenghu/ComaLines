@@ -373,9 +373,13 @@ class MCNonLTESolver:
         if np.any(n_l < 0.0) or np.any(n_u < 0.0):
             raise ValueError("level densities must be nonnegative")
 
+        # numerator = (
+        #     n_u * (rate_arrays["A21"] + rate_arrays["Cm21"] + rate_arrays["Ce21"] + rate_arrays["G21"])
+        #     - n_l * (rate_arrays["Cm12"] + rate_arrays["Ce12"] + rate_arrays["G12"])
+        # )
         numerator = (
-            n_u * (rate_arrays["A21"] + rate_arrays["Cm21"] + rate_arrays["Ce21"] + rate_arrays["G21"])
-            - n_l * (rate_arrays["Cm12"] + rate_arrays["Ce12"] + rate_arrays["G12"])
+            n_u * (rate_arrays["A21"] + rate_arrays["Cm21"] )
+            - n_l * (rate_arrays["Cm12"] )
         )
         denominator = n_l * rate_arrays["B12"] - n_u * rate_arrays["B21"]
         if np.any(~np.isfinite(numerator)) or np.any(~np.isfinite(denominator)):

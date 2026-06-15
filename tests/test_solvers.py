@@ -12,6 +12,7 @@ from comalines import (
     LineGridOptics,
     LineOptics,
     MCNonLTESolver,
+    NLayerEscapeProbabilitySolver,
     RTSolver,
     TwoLevelRateSet,
 )
@@ -412,6 +413,101 @@ class SolverTest(unittest.TestCase):
         self.assertTrue(np.all(np.isfinite(result.mean_intensity)))
         self.assertTrue(np.all(result.mean_intensity >= 0.0))
         np.testing.assert_allclose(result.mean_intensity, expected)
+
+    def test_nlayer_escape_probability_solver_local_limit(self):
+        coma = _coma()
+        line = H2O_ORTHO_557_GHZ
+        solver = NLayerEscapeProbabilitySolver(
+            model="LVG",
+            n_rays=0,
+            background_mean_intensity=1.0e-16,
+        )
+
+        result = solver.run(coma=coma, line=line, geometry={"beam": "test"})
+        optics = LineOptics(coma=coma, line=line).evaluate()
+        cell_width = np.abs(np.diff(coma.xbound))
+        beta = NLayerEscapeProbabilitySolver.escape_probability(
+            tau=optics.alpha * cell_width,
+            model="LVG",
+        )
+        expected = (1.0 - beta) * optics.source_function + beta * 1.0e-16
+
+        self.assertEqual(result.mean_intensity.shape, (coma.ncell,))
+        self.assertEqual(result.geometry, {"beam": "test"})
+        self.assertEqual(result.metadata["scheme"], "nlayer_escape_probability")
+        self.assertEqual(result.metadata["status"], "ok")
+        self.assertTrue(result.metadata["converged"])
+        self.assertEqual(result.metadata["iterations"], 1)
+        np.testing.assert_allclose(result.mean_intensity, expected)
+
+    def test_nlayer_escape_probability_solver_is_seed_reproducible(self):
+        coma = _coma()
+        line = H2O_ORTHO_557_GHZ
+        kwargs = {
+            "model": "LVG sphere",
+            "n_rays": 64,
+            "max_iterations": 60,
+            "tolerance": 0.01,
+            "random_seed": 5,
+            "background_mean_intensity": 1.0e-18,
+        }
+
+        first = NLayerEscapeProbabilitySolver(**kwargs).run(coma=coma, line=line)
+        second = NLayerEscapeProbabilitySolver(**kwargs).run(coma=coma, line=line)
+
+        self.assertTrue(first.metadata["converged"])
+        self.assertLess(first.metadata["max_relative_change"], kwargs["tolerance"])
+        self.assertEqual(first.metadata["model"], "LVG sphere")
+        self.assertEqual(first.metadata["n_rays"], kwargs["n_rays"])
+        np.testing.assert_allclose(first.mean_intensity, second.mean_intensity)
+
+    def test_nlayer_escape_probability_solver_reports_nonconvergence(self):
+        coma = _coma()
+        line = H2O_ORTHO_557_GHZ
+
+        result = NLayerEscapeProbabilitySolver(
+            model="LVG sphere",
+            n_rays=64,
+            max_iterations=1,
+            tolerance=1.0e-30,
+            random_seed=3,
+            background_mean_intensity=1.0e-16,
+        ).run(coma=coma, line=line)
+
+        self.assertEqual(result.metadata["status"], "not_converged")
+        self.assertFalse(result.metadata["converged"])
+        self.assertEqual(result.metadata["iterations"], 1)
+        self.assertGreaterEqual(result.metadata["max_relative_change"], 0.0)
+
+    def test_nlayer_escape_probability_solver_plugs_into_mc_nlte(self):
+        coma = _coma()
+        line = H2O_ORTHO_557_GHZ
+        rates = TwoLevelRateSet(
+            A21=line.A21,
+            nu=line.frequency_hz,
+            g1=line.g1,
+            g2=line.g2,
+            Cm12=np.full(coma.ncell, 3.0),
+            Cm21=np.full(coma.ncell, 1.0),
+        )
+        rt_solver = NLayerEscapeProbabilitySolver(
+            model="LVG sphere",
+            n_rays=32,
+            max_iterations=30,
+            tolerance=0.01,
+            random_seed=1,
+        )
+
+        solution = MCNonLTESolver(
+            RTSolver=rt_solver,
+            rates=rates,
+            max_iterations=1,
+            tolerance=1.0e-5,
+            random_seed=1,
+        ).run(coma=coma, line=line)
+
+        self.assertEqual(solution.mean_intensity.shape, (coma.ncell,))
+        self.assertEqual(solution.transfer_result.metadata["scheme"], "nlayer_escape_probability")
 
     def test_mc_solver_accepts_nested_rate_objects(self):
         coma = _coma()

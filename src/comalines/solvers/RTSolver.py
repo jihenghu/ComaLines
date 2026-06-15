@@ -43,3 +43,4 @@ class RTSolver:
 
 from .DISORTSolver import DISORTSolver  # noqa: E402
 from .EscapeProbabilitySolver import EscapeProbabilitySolver  # noqa: E402
+from .NLayerEscapeProbabilitySolver import NLayerEscapeProbabilitySolver  # noqa: E402

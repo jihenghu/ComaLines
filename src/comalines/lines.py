@@ -7,7 +7,7 @@ from dataclasses import dataclass, field
 import numpy as np
 
 from .constants import constants
-from .line_profiles import GaussianLineProfile, LineProfile
+from .line_profiles import GaussianLineProfile, LineProfile, LeeLineProfile
 
 
 @dataclass(frozen=True)
@@ -25,6 +25,7 @@ class LineTransition:
     E_lower: float
     E_upper: float
     molecular_mass: float = constants.m_h2o
+    # line_profile: LineProfile = field(default_factory=LeeLineProfile)
     line_profile: LineProfile = field(default_factory=GaussianLineProfile)
 
     def __post_init__(self) -> None:

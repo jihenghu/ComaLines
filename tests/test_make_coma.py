@@ -2,7 +2,7 @@ import unittest
 
 import numpy as np
 
-from comalines import IDEN, IELE, ITEL, ITEMP, IVEL, make_coma
+from comalines import IDEN, IELE, ITEL, ITEMP, IVEL, make_coma, make_come1
 
 
 class MakeComaTest(unittest.TestCase):
@@ -41,6 +41,28 @@ class MakeComaTest(unittest.TestCase):
     def test_make_coma_rejects_mismatched_xbound_length(self):
         with self.assertRaises(ValueError):
             make_coma(ncell=3, xbound=[1.0e3, 1.0e4, 1.0e5])
+
+    def test_make_come1_builds_from_cell_centers_and_velocity(self):
+        xcell = np.array([1.0e3, 1.0e4, 1.0e5])
+        vel = np.array([500.0, 650.0, 750.0])
+
+        coma = make_come1(xcell, vel)
+
+        self.assertEqual(coma.ncell, 3)
+        np.testing.assert_allclose(coma.xcell, xcell)
+        np.testing.assert_allclose(coma.props[IVEL], vel)
+        self.assertEqual(coma.xbound.size, 4)
+        self.assertTrue(np.all(np.diff(coma.xbound) > 0.0))
+        self.assertTrue(np.all(coma.xbound[:-1] < coma.xcell))
+        self.assertTrue(np.all(coma.xcell < coma.xbound[1:]))
+        self.assertTrue(np.all(coma.props[ITEMP] > 0.0))
+        self.assertTrue(np.all(coma.props[IDEN] >= 0.0))
+        self.assertTrue(np.all(coma.props[IELE] >= 0.0))
+        self.assertTrue(np.all(coma.props[ITEL] > 0.0))
+
+    def test_make_come1_rejects_mismatched_center_velocity_lengths(self):
+        with self.assertRaises(ValueError):
+            make_come1([1.0e3, 1.0e4], [500.0])
 
 
 if __name__ == "__main__":

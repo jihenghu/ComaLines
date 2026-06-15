@@ -84,7 +84,8 @@ class EscapeProbabilitySolver:
 
     def run(self, *, coma: Comae, line: Any, geometry: Any = None) -> RadiativeTransferResult:
         optics = LineOptics(coma=coma, line=line).evaluate()
-        tau = np.asarray(optics.alpha, dtype=np.float64) * np.abs(np.diff(coma.xbound))
+        dtau = np.asarray(optics.alpha, dtype=np.float64) * np.abs(np.diff(coma.xbound))
+        tau = np.cumsum(dtau)
         source = np.asarray(optics.source_function, dtype=np.float64)
         if tau.shape != (coma.ncell,) or source.shape != (coma.ncell,):
             raise ValueError("LineOptics must return one value per cell")
@@ -92,9 +93,18 @@ class EscapeProbabilitySolver:
             raise ValueError("escape-probability inputs must contain only finite values")
 
         beta = self.escape_probability(tau=tau, model=self.model)
-        background = validate_mean_intensity(self.background_mean_intensity, coma.ncell)
-        mean_intensity = (1.0 - beta) * source + beta * background
-        mean_intensity = np.maximum(mean_intensity, validate_mean_intensity(self.mean_intensity_floor, coma.ncell))
+        # I_external = validate_mean_intensity(self.background_mean_intensity, coma.ncell)
+        intensity= np.empty_like(source, dtype=np.float64)
+        for icell in range(coma.ncell):
+
+            beta_icell = beta[icell]
+            source_icell = source[icell]
+            emission_icell = source_icell * (1.0 - beta_icell)
+            intensity[icell] =  emission_icell 
+
+        mean_intensity = intensity
+        # mean_intensity = (1.0 - beta) * source + beta * background
+        # mean_intensity = np.maximum(mean_intensity, validate_mean_intensity(self.mean_intensity_floor, coma.ncell))
 
         return RadiativeTransferResult(
             coma=coma,

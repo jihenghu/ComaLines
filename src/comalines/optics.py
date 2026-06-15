@@ -122,7 +122,9 @@ class LineOptics:
         """Return monochromatic opacity for the configured line and coma."""
 
         profile = self.phi() if phi is None else phi
+        vel = self.coma.props[IVEL] 
         return self._opacity_nu(
+            velocity=vel,
             n_lower=self._n_lower(),
             n_upper=self._n_upper(),
             phi=profile,
@@ -184,7 +186,11 @@ class LineOptics:
         tau[outer_to_inner, ...] = tau_ordered
         return tau
 
-    def _emissivity_nu(self, *, n_upper: np.ndarray, phi: float | np.ndarray) -> np.ndarray:
+    def _emissivity_nu(self, 
+                       *, 
+                       velocity: np.ndarray,
+                       n_upper: np.ndarray, 
+                       phi: float | np.ndarray) -> np.ndarray:
         """Return spontaneous-emission volume emissivity per steradian."""
 
         upper_density = _as_float64("n_upper", n_upper)
@@ -196,7 +202,7 @@ class LineOptics:
         upper_density = self._broadcast_density_to_profile(upper_density, profile)
         return (
             constants.h
-            * self.line.frequency_hz
+            * self.line.frequency_hz* (1.- velocity / constants.c)
             / (4.0 * np.pi)
             * upper_density
             * self.line.A21
@@ -206,6 +212,7 @@ class LineOptics:
     def _opacity_nu(
         self,
         *,
+        velocity: np.ndarray,
         n_lower: np.ndarray,
         n_upper: np.ndarray,
         phi: float | np.ndarray,
@@ -225,7 +232,7 @@ class LineOptics:
         upper_density = self._broadcast_density_to_profile(upper_density, profile)
         return (
             constants.h
-            * self.line.frequency_hz
+            * self.line.frequency_hz* (1.- velocity / constants.c)
             / (4.0 * np.pi)
             * (lower_density * self.line.B12 - upper_density * self.line.B21)
             * profile

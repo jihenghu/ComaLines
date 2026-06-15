@@ -77,6 +77,8 @@ def make_coma(
     beta: float = 1.042e-5,
     t_emax: float = 10000.0,
     level_fractions: np.ndarray | list[list[float]] | None = None,
+    velocity: float | np.ndarray | None = None,
+    temperature: float | np.ndarray | None = None,
 ) -> Comae:
     """Build a ready-to-use layered coma.
 
@@ -108,14 +110,17 @@ def make_coma(
         production_rate=q,
     )
     radius = coma.xcell
-    velocity = velocity_tanh(radius, v0=v0, c=c_scale)
-    temperature = temperature_inverse_distance(
-        radius,
-        a=temperature_a,
-        b=temperature_b,
-        t0=t0,
-        r0=temperature_r0,
-    )
+    if velocity is None:
+        velocity = velocity_tanh(radius, v0=v0, c=c_scale)
+    
+    if temperature is None:
+        temperature = temperature_inverse_distance(
+            radius,
+            a=temperature_a,
+            b=temperature_b,
+            t0=t0,
+            r0=temperature_r0,
+        )
     total_density = isotropic_outburst_density(
         radius,
         q,
